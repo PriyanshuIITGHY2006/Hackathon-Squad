@@ -1017,7 +1017,9 @@ static pair<ll, vector<int>> ils_component(const vector<int>& comp, int comp_id)
         if (OPT.stall > 0 && no_improve >= OPT.stall) break;
 
         restore_best();
-        if (iter % 5 == 4) {
+        bool restart = (iter % 5 == 4);
+        vector<int> dropped;
+        if (restart) {
             greedy_build(comp, rng, 0.25);
         } else {
             int k = max(3, (int)(best_v.size() * perturb_rate));
@@ -1025,9 +1027,18 @@ static pair<ll, vector<int>> ils_component(const vector<int>& comp, int comp_id)
             for (int v : comp) if (in_sol[v]) sv.push_back(v);
             shuffle(sv.begin(), sv.end(), rng);
             k = min(k, (int)sv.size());
-            for (int i = 0; i < k; i++) remove_from_sol(sv[i]);
+            for (int i = 0; i < k; i++) { remove_from_sol(sv[i]); dropped.push_back(sv[i]); }
         }
         make_maximal(comp);
+        // Log the perturbation with the full selection it produced, so a replay
+        // of the moves that follow starts from the right state.
+        if (OPT.trace && search_events++ <= OPT.max_search_events) {
+            vector<int> sel_now;
+            for (int v : comp) if (in_sol[v]) sel_now.push_back(v);
+            J j; j.str("e", "move").num("comp", comp_id).str("move", restart ? "restart" : "perturb")
+                 .arr("add", {}).arr("drop", dropped).arr("sel", sel_now).num("weight", cur_weight);
+            emit(j);
+        }
         local_search(comp, comp_id);
 
         if (snapshot()) {

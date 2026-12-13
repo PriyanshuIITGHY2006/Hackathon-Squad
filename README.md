@@ -1,11 +1,11 @@
 # MWIS Workbench
 
 A C++ solver for the **Maximum Weight Independent Set** problem, with a web
-interface that shows each step of the solve as it happens.
+interface that replays the solve one step at a time, at whatever speed you like.
 
 **Try it in your browser: <https://priyanshudebnath.me/Hackathon-Squad/>**
 
-![MWIS Workbench solving an 80-vertex random graph](docs/images/workbench.png)
+![The workbench replaying a solve of a 40-vertex random graph](docs/images/workbench.png)
 
 Given a graph with weighted vertices, the solver finds a set of vertices, no two
 of them adjacent, with the largest possible total weight. The problem is
@@ -13,8 +13,8 @@ NP-hard. This engine first shrinks the graph with reduction rules that are
 proven safe. It then solves each remaining piece with the strongest method that
 fits: exact tree DP, branch and bound, or iterated local search.
 
-The page is not an animation. It runs the real engine and displays the trace
-that the engine emits.
+The replay is not a canned animation. The page runs the real engine, records
+the trace it emits, and turns each event into a step you can read.
 
 ## Two ways to run it
 
@@ -36,8 +36,15 @@ pressing Stop there still returns a complete, verified answer.
 
 - **Generate or paste a graph.** Built-in generators cover 13 families,
   including random, tree, grid, bipartite and clique-heavy graphs.
-- **Watch the pipeline.** See reductions, the LP / Nemhauser-Trotter split, the
-  kernel, the component solves, the unfolding and the verification, as they run.
+- **See the plan first.** The six stages (shrink, LP split, hard core, solve the
+  core, rebuild, verify) are listed before anything moves, with a step count for
+  each. Stages the solve did not need are struck through.
+- **Replay it slowly.** Play, pause, step forward or back, drag the timeline, or
+  pick a speed from 0.5x to 16x. Every step names the vertices it touches,
+  highlights them on the graph, and explains in plain words why the move is
+  safe or why it helps. Keyboard: Space, the arrow keys, Home and End.
+- **Follow the search.** On hard graphs the local search shows its swaps,
+  shakes and restarts, and the running weight always matches the engine's own.
 - **Switch individual reduction rules on and off** to see what each one
   contributes.
 - **Certify optimum.** An independent exact solver proves the answer optimal for

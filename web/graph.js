@@ -94,8 +94,8 @@
 
       const maxW = Math.max(1, ...g.weights);
       this.radius = new Float32Array(g.n + 1);
-      const base = g.n > 1200 ? 1.8 : g.n > 600 ? 2.4 : g.n > 200 ? 3.0
-                 : g.n > 90 ? 4.2 : g.n > 30 ? 7 : 10;
+      const base = g.n > 1200 ? 1.8 : g.n > 600 ? 2.4 : g.n > 200 ? 3.2
+                 : g.n > 90 ? 4.6 : g.n > 30 ? 7.5 : 11;
       for (let i = 1; i <= g.n; i++) {
         this.radius[i] = base * (0.62 + 0.75 * Math.sqrt(g.weights[i - 1] / maxW));
       }
@@ -219,12 +219,12 @@
         if (this.y[i] < minY) minY = this.y[i];
         if (this.y[i] > maxY) maxY = this.y[i];
       }
-      const pad = 34;
+      const pad = 64;
       const sx = (this.w - pad * 2) / Math.max(1, maxX - minX);
       const sy = (this.h - pad * 2) / Math.max(1, maxY - minY);
       // cap the zoom so a small or tightly-packed layout does not blow the
       // vertices up into overlapping blobs
-      this.view.scale = Math.max(0.12, Math.min(1.5, Math.min(sx, sy)));
+      this.view.scale = Math.max(0.12, Math.min(2.6, Math.min(sx, sy)));
       this.view.tx = this.w / 2 - ((minX + maxX) / 2) * this.view.scale;
       this.view.ty = this.h / 2 - ((minY + maxY) / 2) * this.view.scale;
       this.draw();
@@ -238,12 +238,13 @@
       for (let i = 1; i <= this.n; i++) {
         const dx = this.x[i] - gx, dy = this.y[i] - gy;
         const d = dx * dx + dy * dy;
-        const rr = (this.radius[i] + 4) * (this.radius[i] + 4);
+        const ri = this.radius[i] * Math.min(1, 1.25 / s);
+        const rr = (ri + 4) * (ri + 4);
         if (d < rr && d < bestD) { bestD = d; best = i; }
       }
       if (best !== this.hover) { this.hover = best; this.draw(); }
       if (best > 0) {
-        const names = ["live", "in the set", "excluded", "folded away", "hard kernel"];
+        const names = ["undecided", "chosen", "removed", "folded", "hard core"];
         const d = this.deg ? this.deg[best] : 0;
         this.tooltip.hidden = false;
         this.tooltip.textContent =
@@ -271,87 +272,114 @@
         ctx.restore();
         this.emptyEl.hidden = false;
         this.emptyEl.textContent =
-          "Instance too large to draw as a node-link diagram (" + this.n + " vertices, " +
-          this.g.edges.length + " edges). The solve still runs — watch the metrics, " +
-          "progress chart and trace below.";
+          "This graph is too large to draw (" + this.n + " vertices, " +
+          this.g.edges.length + " edges). It still solves, and the replay still explains every step.";
         return;
       }
       this.emptyEl.hidden = true;
 
       const C = {
-        edge: css("--border-hi", "#31424f"),
-        live: css("--faint", "#5f7084"),
-        inSet: css("--in", "#16b9c6"),
-        out: css("--out", "#5a6b7c"),
-        fold: css("--fold", "#a98bf5"),
-        kernel: css("--ink", "#e5edf5"),
-        touch: css("--touch", "#e2973c"),
-        panel: css("--panel", "#121a22"),
+        edge: css("--edge", "#8f8c83"),
+        node: css("--node", "#fbfaf7"),
+        stroke: css("--node-stroke", "#57554f"),
+        accent: css("--accent", "#2848b8"),
+        accentInk: css("--accent-ink", "#ffffff"),
+        removed: css("--removed", "#c9c6bd"),
+        fold: css("--fold", "#8a6bbf"),
+        core: css("--core", "#1b1b18"),
+        focus: css("--focus", "#d0661c"),
+        muted: css("--muted", "#6b6a63"),
       };
       const s = this.view.scale;
+      const px = 1 / Math.max(s, 0.5);
       ctx.translate(this.view.tx, this.view.ty);
       ctx.scale(s, s);
 
-      // edges — drawn in two passes so live structure reads above decided edges
+      // edges: anything touching a removed vertex is nearly invisible, so the
+      // part of the graph that still matters stands out
       const edges = this.g.edges;
       ctx.lineWidth = Math.max(0.35, 1 / s);
       ctx.strokeStyle = C.edge;
-      ctx.globalAlpha = 0.34;
+      ctx.globalAlpha = 0.12;
       ctx.beginPath();
       for (let e = 0; e < edges.length; e++) {
         const u = edges[e][0], v = edges[e][1];
-        const su = this.state[u], sv = this.state[v];
-        if (su === 0 || su === 4 || sv === 0 || sv === 4) continue;
+        if (this.state[u] !== 2 && this.state[v] !== 2) continue;
         ctx.moveTo(this.x[u], this.y[u]);
         ctx.lineTo(this.x[v], this.y[v]);
       }
       ctx.stroke();
-      ctx.globalAlpha = 0.8;
+      ctx.globalAlpha = 0.55;
       ctx.beginPath();
       for (let e = 0; e < edges.length; e++) {
         const u = edges[e][0], v = edges[e][1];
-        const su = this.state[u], sv = this.state[v];
-        if (!(su === 0 || su === 4 || sv === 0 || sv === 4)) continue;
+        if (this.state[u] === 2 || this.state[v] === 2) continue;
         ctx.moveTo(this.x[u], this.y[u]);
         ctx.lineTo(this.x[v], this.y[v]);
       }
       ctx.stroke();
+
+      // edges of the current step, drawn on top
+      if (this.touched.size) {
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = C.focus;
+        ctx.lineWidth = Math.max(0.8, 1.6 / s);
+        ctx.beginPath();
+        for (let e = 0; e < edges.length; e++) {
+          const u = edges[e][0], v = edges[e][1];
+          if (!this.touched.has(u) || !this.touched.has(v)) continue;
+          ctx.moveTo(this.x[u], this.y[u]);
+          ctx.lineTo(this.x[v], this.y[v]);
+        }
+        ctx.stroke();
+      }
       ctx.globalAlpha = 1;
 
       // vertices
       const showLabels = this.labels && this.n <= 320 && s > 0.55;
       for (let i = 1; i <= this.n; i++) {
         const st = this.state[i];
-        const r = this.radius[i];
+        const r = this.radius[i] * Math.min(1, 1.25 / s);
+        if (this.touched.has(i)) {
+          ctx.beginPath();
+          ctx.arc(this.x[i], this.y[i], r + 5 * px, 0, Math.PI * 2);
+          ctx.fillStyle = C.focus;
+          ctx.globalAlpha = 0.16;
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
         ctx.beginPath();
-        ctx.arc(this.x[i], this.y[i], r, 0, Math.PI * 2);
-        if (st === 1) { ctx.fillStyle = C.inSet; ctx.fill(); ctx.strokeStyle = C.inSet; }
-        else if (st === 2) { ctx.globalAlpha = 0.34; ctx.fillStyle = C.panel; ctx.fill(); ctx.globalAlpha = 1; ctx.strokeStyle = C.out; }
-        else if (st === 3) { ctx.fillStyle = C.panel; ctx.fill(); ctx.strokeStyle = C.fold; }
-        else if (st === 4) { ctx.fillStyle = C.panel; ctx.fill(); ctx.strokeStyle = C.kernel; }
-        else { ctx.fillStyle = C.panel; ctx.fill(); ctx.strokeStyle = C.live; }
-        ctx.lineWidth = Math.max(0.6, (st === 4 ? 2.1 : 1.5) / Math.max(s, 0.5));
-        if (st === 3) ctx.setLineDash([3 / s, 2 / s]);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        ctx.arc(this.x[i], this.y[i], st === 2 ? r * 0.7 : r, 0, Math.PI * 2);
+        if (st === 1) {
+          ctx.fillStyle = C.accent; ctx.fill();
+        } else if (st === 2) {
+          ctx.fillStyle = C.removed; ctx.fill();
+        } else {
+          ctx.fillStyle = C.node; ctx.fill();
+          ctx.strokeStyle = st === 3 ? C.fold : st === 4 ? C.core : C.stroke;
+          ctx.lineWidth = (st === 4 ? 2.2 : 1.3) * px;
+          if (st === 3) ctx.setLineDash([3 * px, 2 * px]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
 
         if (this.touched.has(i)) {
           ctx.beginPath();
-          ctx.arc(this.x[i], this.y[i], r + 3.5 / Math.max(s, 0.6), 0, Math.PI * 2);
-          ctx.strokeStyle = C.touch;
-          ctx.lineWidth = Math.max(1, 2.2 / Math.max(s, 0.6));
+          ctx.arc(this.x[i], this.y[i], r + 3 * px, 0, Math.PI * 2);
+          ctx.strokeStyle = C.focus;
+          ctx.lineWidth = 1.8 * px;
           ctx.stroke();
         }
         if (i === this.hover) {
           ctx.beginPath();
-          ctx.arc(this.x[i], this.y[i], r + 6 / Math.max(s, 0.6), 0, Math.PI * 2);
-          ctx.strokeStyle = C.kernel;
-          ctx.lineWidth = Math.max(0.8, 1.2 / Math.max(s, 0.6));
+          ctx.arc(this.x[i], this.y[i], r + 6 * px, 0, Math.PI * 2);
+          ctx.strokeStyle = C.core;
+          ctx.lineWidth = 1 * px;
           ctx.stroke();
         }
-        if (showLabels) {
-          ctx.fillStyle = st === 1 ? "#04181b" : C.live;
-          ctx.font = (Math.max(7, r * 0.95)) + "px ui-monospace, monospace";
+        if (showLabels && st !== 2) {
+          ctx.fillStyle = st === 1 ? C.accentInk : C.muted;
+          ctx.font = (Math.max(7, r * 0.9)) + "px 'JetBrains Mono', ui-monospace, monospace";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillText(String(this.g.weights[i - 1]), this.x[i], this.y[i]);
