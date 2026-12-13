@@ -233,7 +233,7 @@ Best results on **205/207 benchmark instances** vs all competitors.
 | Graph Type | Algorithm | Complexity |
 |---|---|---|
 | Tree / Forest | DP: dp_in[v], dp_out[v] | O(n) |
-| Bipartite | König's theorem → min-cut | O(n√n + m) |
+| Bipartite | König's theorem → min-cut | O(n√n + m)|
 | Interval graph | Sort by right endpoint + DP | O(n log n) |
 | Chordal graph | Perfect elimination ordering + DP | O(n + m) |
 | Path | DP | O(n) |
@@ -280,7 +280,7 @@ When removing vertex v from solution:
 ┌─────────────────────────────────────────────────────────────┐
 │ Phase 1: Preprocessing (0–10s)                              │
 │   1. Read input                                             │
-│   2. Decompose into connected components                     │
+│   2. Decompose into connected components                    │
 │   3. Apply kernelization rules (deg-0, deg-1, dominance)    │
 │   4. Handle trivial structures (trees, isolated vertices)   │
 └────────────────────┬────────────────────────────────────────┘
