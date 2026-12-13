@@ -94,9 +94,6 @@
       <label><input type="checkbox" data-rule="R6" checked> <b>R6</b> twins</label>
       <label><input type="checkbox" data-rule="R7" checked> <b>R7</b> LP / Nemhauser-Trotter</label>
     </fieldset>
-    <label class="toggle" title="reproduce the unsound triangle and domination variants from solution.cpp">
-      <input type="checkbox" id="legacyRules"> use solution.cpp's unsound rule variants
-    </label>
   </div>
 
   <div class="ctl-group run-group">
@@ -104,7 +101,6 @@
     <div class="ctl-actions stack">
       <button class="btn primary" id="runBtn">▶ Solve</button>
       <button class="btn danger" id="stopBtn" disabled>■ Stop</button>
-      <button class="btn ghost" id="compareBtn">Compare solvers</button>
       <button class="btn ghost" id="exactBtn">Certify optimum</button>
     </div>
     <div class="run-note" id="runNote">
@@ -206,7 +202,7 @@
   </div>
   <div class="tab-body" id="tab-correct" hidden>
     <div class="correctness" id="correctness">
-      <p class="empty">Run the engine, then use <b>Compare solvers</b> or <b>Certify optimum</b>.</p>
+      <p class="empty">Run the engine, then use <b>Certify optimum</b> to check it against an independent exact search.</p>
     </div>
   </div>
 </section>

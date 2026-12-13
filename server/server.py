@@ -15,7 +15,6 @@ Endpoints
     GET  /api/events/<id>      SSE stream of engine events (?from=N to resume)
     POST /api/stop/<id>        SIGTERM the run; it still emits a verified answer
     POST /api/exact            {graph} -> proven optimum (n <= 64)
-    POST /api/compare          {graph} -> engine vs solution.cpp vs exact
     POST /api/verify           {graph, vertices} -> independent re-check
 """
 
@@ -36,7 +35,6 @@ WEB = os.path.join(ROOT, "web")
 BIN = os.path.join(ROOT, "bin")
 ENGINE = os.path.join(BIN, "mwis_engine")
 EXACT = os.path.join(BIN, "mwis_exact")
-LEGACY = os.path.join(BIN, "mwis_legacy")
 
 sys.path.insert(0, ROOT)
 from tools import graphs  # noqa: E402
@@ -55,8 +53,7 @@ def ensure_built(force=False):
     global BUILD_LOG
     need = force
     for binary, src in ((ENGINE, "engine/mwis_engine.cpp"),
-                        (EXACT, "engine/mwis_exact.cpp"),
-                        (LEGACY, "solution.cpp")):
+                        (EXACT, "engine/mwis_exact.cpp")):
         srcp = os.path.join(ROOT, src)
         if not os.path.exists(binary):
             need = True
@@ -182,8 +179,6 @@ def build_args(options):
         args += ["--max-iters", str(mi)]
     if options.get("no_reduce"):
         args.append("--no-reduce")
-    if options.get("legacy_rules"):
-        args.append("--legacy-rules")
     disabled = options.get("disable") or []
     allowed = {"R0", "R1", "R2", "R3", "R4", "R5", "R6", "R7"}
     picked = [d for d in disabled if d in allowed]
@@ -315,7 +310,6 @@ class Handler(BaseHTTPRequestHandler):
                 "ok": ok, "build": log, "engine": ENGINE,
                 "engine_exists": os.path.exists(ENGINE),
                 "exact_exists": os.path.exists(EXACT),
-                "legacy_exists": os.path.exists(LEGACY),
                 "kinds": graphs.KINDS,
                 "runs": len(RUNS),
             })
@@ -383,40 +377,6 @@ class Handler(BaseHTTPRequestHandler):
                         nodes = int(line.split("=")[1])
                 return self.send_json({"weight": weight, "vertices": verts,
                                        "nodes": nodes, "timed_out": timed_out})
-
-            if path == "/api/compare":
-                ensure_built()
-                g = graph_from_payload(payload)
-                text = graphs.to_engine_text(g)
-                out_obj = {"n": g["n"], "m": len(g["edges"])}
-
-                rc, out, err, _ = run_blocking(ENGINE, text, args=["--stall", "600"], timeout=60)
-                w, verts = parse_plain(out)
-                ok, actual, conf = graphs.verify(g, verts)
-                out_obj["engine"] = {"weight": actual, "claimed": w, "valid": ok,
-                                     "conflicts": conf, "size": len(verts)}
-
-                rc, out, err, _ = run_blocking(ENGINE, text,
-                                               args=["--legacy-rules", "--stall", "600"], timeout=60)
-                w, verts = parse_plain(out)
-                ok, actual, conf = graphs.verify(g, verts)
-                out_obj["legacy_rules"] = {"weight": actual, "claimed": w, "valid": ok,
-                                           "conflicts": conf, "size": len(verts)}
-
-                budget = max(0.5, min(float(payload.get("legacy_budget", 2.0)), 30.0))
-                rc, out, err, timed_out = run_blocking(LEGACY, text, timeout=budget)
-                w, verts = parse_plain(out)
-                ok, actual, conf = graphs.verify(g, verts)
-                out_obj["solution_cpp"] = {"weight": actual, "claimed": w, "valid": ok,
-                                           "conflicts": conf, "size": len(verts),
-                                           "stopped_early": timed_out}
-
-                if g["n"] <= 64:
-                    rc, out, err, timed_out = run_blocking(EXACT, text, timeout=30)
-                    w, verts = parse_plain(out)
-                    if w is not None and not timed_out:
-                        out_obj["optimum"] = w
-                return self.send_json(out_obj)
 
             if path == "/api/verify":
                 g = graph_from_payload(payload)

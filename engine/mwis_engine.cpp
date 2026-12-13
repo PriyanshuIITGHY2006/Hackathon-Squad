@@ -4,9 +4,7 @@
 //  Pipeline:   kernelize  →  LP/Nemhauser-Trotter  →  per-component solve
 //              (exact tree DP | exact branch & bound | ILS)  →  unfold  →  verify
 //
-//  Every reduction rule below carries the proof obligation it satisfies.  Two
-//  rules differ deliberately from solution.cpp because the versions there are
-//  unsound; see RULE R3 and RULE R4 for the counterexamples.
+//  Every reduction rule below carries the proof obligation it satisfies.
 //
 //  Input  (stdin or --input FILE):
 //      N M
@@ -15,7 +13,7 @@
 //
 //  Output:
 //      --trace   newline-delimited JSON events on stdout (streamed, flushed)
-//      default   judge format: total weight, then the sorted vertex list
+//      default   plain text: total weight, then the sorted vertex list
 //
 //  No wall-clock limit is imposed unless --time-limit is given.  SIGTERM and
 //  SIGINT stop the search cooperatively and still emit a complete, verified
@@ -46,7 +44,6 @@ struct Options {
     int    exact_threshold = 100;      // component size eligible for exact branch & bound
     ll     exact_nodes     = 3000000;  // B&B node budget per component
     bool   no_reduce       = false;    // ablation: skip kernelization entirely
-    bool   legacy_rules    = false;    // reproduce solution.cpp's unsound R3/R4 (for the bug demo)
     set<string> disabled;              // rule ids switched off for ablation
     int    max_search_events = 4000;   // cap on per-move local-search events
 };
@@ -263,9 +260,9 @@ static bool rule_neighborhood_removal(int v) {
 //   optimal solution.  Proof: a clique meets any independent set in ≤ 1 vertex,
 //   so |S ∩ N(v)| ≤ 1.  Empty ⇒ add v.  {u} ⇒ swap u→v, weight does not drop.
 //
-//   solution.cpp instead includes the heaviest of {v,a,b} for a degree-2
-//   triangle.  That is unsound when the heaviest is a neighbour a, because a
-//   may have edges outside the triangle that an optimal solution needs:
+//   Including the heaviest of {v,a,b} for a degree-2 triangle is NOT sound when
+//   the heaviest is a neighbour a, because a may have edges outside the
+//   triangle that an optimal solution needs:
 //       v–a, v–b, a–b, plus a–x with w(x) ≫ w(a).
 //   Including a forfeits x.  Here the heaviest-neighbour case falls through to
 //   R4 (v is then dominated by that neighbour), which is sound.
@@ -274,19 +271,6 @@ static bool rule_simplicial(int v) {
     int d = live_deg[v];
     if (d <= 0 || d > 12) return false;
     vector<int> nb = active_neighbors(v);
-
-    if (OPT.legacy_rules) {
-        // Reproduction of solution.cpp's unsound degree-2 triangle rule, kept
-        // behind a flag so the correctness harness can measure the difference.
-        if (d != 2) return false;
-        int a = nb[0], b = nb[1];
-        if (!has_edge(a, b)) return false;
-        ll best = max({W[v], W[a], W[b]});
-        int win = (W[v] == best) ? v : (W[a] == best ? a : b);
-        include_vertex(win);
-        count_rule("R3-legacy");
-        return true;
-    }
 
     ll mx = 0;
     for (int u : nb) mx = max(mx, W[u]);
@@ -316,8 +300,8 @@ static bool rule_simplicial(int v) {
 //   x ∈ N(u) lies in N[v]; x ≠ v ⇒ x ∈ N(v) ⇒ x ∉ S.  So S∖{v} ∪ {u} is
 //   independent and weighs w(S) − w(v) + w(u) ≥ w(S).
 //
-//   The containment direction matters.  solution.cpp tests N[v] ⊆ N[u], which
-//   is the reverse and is unsound: with v–u, u–x, w(v)=w(u)=10, w(x)=100 we get
+//   The containment direction matters.  The reverse test, N[v] ⊆ N[u], is
+//   unsound: with v–u, u–x, w(v)=w(u)=10, w(x)=100 we get
 //   N[v] ⊆ N[u] and w(u) ≥ w(v), yet discarding v loses the optimum {v,x}.
 static bool rule_domination(int v) {
     if (!rule_on("R4")) return false;
@@ -326,26 +310,16 @@ static bool rule_domination(int v) {
 
     for (int u : adj[v]) {
         if (removed[u] || W[u] < W[v]) continue;
-        if (OPT.legacy_rules) {
-            // solution.cpp's direction: N[v] ⊆ N[u] (unsound, flag-gated).
-            bool dom = true;
-            for (int x : adj[v]) {
-                if (removed[x] || x == u) continue;
-                if (!has_edge(u, x)) { dom = false; break; }
-            }
-            if (!dom) continue;
-        } else {
-            if (live_deg[u] > 64) continue;
-            bool dom = true;                       // N[u] ⊆ N[v] ?
-            for (int x : adj[u]) {
-                if (removed[x] || x == v) continue;
-                if (!has_edge(v, x)) { dom = false; break; }
-            }
-            if (!dom) continue;
+        if (live_deg[u] > 64) continue;
+        bool dom = true;                           // N[u] ⊆ N[v] ?
+        for (int x : adj[u]) {
+            if (removed[x] || x == v) continue;
+            if (!has_edge(v, x)) { dom = false; break; }
         }
+        if (!dom) continue;
         ll wv = W[v], wu = W[u];
         mark_removed(v);
-        count_rule(OPT.legacy_rules ? "R4-legacy" : "R4");
+        count_rule("R4");
         if (OPT.trace) {
             J j; j.str("e", "rule").str("rule", "R4").str("name", "domination")
                  .num("v", v).num("u", u).num("w", wv).str("decide", "out")
@@ -369,8 +343,8 @@ static bool rule_domination(int v) {
 //       w(a') = w(a)+w(b)−w(v),  N(a') = (N(a) ∪ N(b)) ∖ {v},  offset += w(v).
 //   a' ∈ IS ⇒ real {a,b} (w(a')+offset = w(a)+w(b));  a' ∉ IS ⇒ real {v}.
 //
-//   The max(w(a),w(b)) ≤ w(v) guard is essential.  Without it (solution.cpp
-//   folds on w(v) < w(a)+w(b) alone) the "take a alone" case is lost: with
+//   The max(w(a),w(b)) ≤ w(v) guard is essential.  Without it (folding on
+//   w(v) < w(a)+w(b) alone) the "take a alone" case is lost: with
 //   w(a)=100, w(b)=1, w(v)=2 and a heavy vertex hanging off b, folding forfeits
 //   a.  With the guard the fold is sound at any stage, so it needs no LP
 //   precondition.
@@ -382,7 +356,7 @@ static bool rule_degree_two_fold(int v) {
     int a = nb[0], b = nb[1];
     if (has_edge(a, b)) return false;
     if (W[v] >= W[a] + W[b]) return false;                       // handled by R2
-    if (!OPT.legacy_rules && W[v] < max(W[a], W[b])) return false; // unsound without this
+    if (W[v] < max(W[a], W[b])) return false;                    // unsound without this
 
     ll wv = W[v], wa = W[a], wb = W[b];
     folds.push_back({2, v, a, b});
@@ -1129,7 +1103,6 @@ static void usage() {
         "  --exact-threshold N     certify components up to N vertices by branch & bound\n"
         "  --exact-nodes N         branch & bound node budget per component\n"
         "  --no-reduce             skip kernelization (ablation)\n"
-        "  --legacy-rules          use solution.cpp's unsound R3/R4 variants (bug demo)\n"
         "  --disable RULE[,RULE]   switch rules off: R0 R1 R2 R3 R4 R5 R6 R7\n"
         "  --help\n");
 }
@@ -1153,7 +1126,6 @@ int main(int argc, char** argv) {
         else if (a == "--exact-threshold") OPT.exact_threshold = atoi(next().c_str());
         else if (a == "--exact-nodes")     OPT.exact_nodes = atoll(next().c_str());
         else if (a == "--no-reduce")       OPT.no_reduce = true;
-        else if (a == "--legacy-rules")    OPT.legacy_rules = true;
         else if (a == "--max-events")      OPT.max_search_events = atoi(next().c_str());
         else if (a == "--disable") {
             string list = next(), tok;
@@ -1207,7 +1179,6 @@ int main(int argc, char** argv) {
         J j; j.str("e", "meta").num("n", N).num("m", (ll)edges.size()).num("total_weight", total_weight)
              .num("seed", OPT.seed).dbl("time_limit", OPT.time_limit).num("stall", OPT.stall)
              .num("exact_threshold", OPT.exact_threshold).boo("reduce", !OPT.no_reduce)
-             .boo("legacy_rules", OPT.legacy_rules)
              .str("msg", "Instance: " + to_string(N) + " vertices, " + to_string(edges.size()) +
                          " edges, total weight " + to_string(total_weight) + ".");
         emit(j);

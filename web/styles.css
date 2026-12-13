@@ -293,12 +293,7 @@ output { color: var(--ink); }
 .verdict .icon { font-family: var(--mono); font-weight: 700; font-size: 15px; line-height: 1.25; }
 .verdict[data-ok="true"] .icon  { color: var(--good); }
 .verdict[data-ok="false"] .icon { color: var(--bad); }
-table.cmp { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-table.cmp th, table.cmp td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); }
-table.cmp th { font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--faint); }
-table.cmp td.num { font-family: var(--mono); text-align: right; }
-table.cmp tr[data-best="true"] td { color: var(--in); }
-table.cmp .flag { font-size: 11px; color: var(--bad); }
+.verdict .flag { color: var(--bad); }
 
 /* ── dialog ──────────────────────────────────────────────────────────────── */
 .dialog { border: 1px solid var(--border-hi); border-radius: var(--r); background: var(--panel); color: var(--ink); max-width: 560px; width: calc(100% - 32px); box-shadow: var(--shadow); }

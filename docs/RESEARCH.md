@@ -1,5 +1,5 @@
 # RESEARCH: Maximum Weight Independent Set (MWIS)
-## Hackathon Squad Problem — Complete Technical Reference
+## Complete Technical Reference
 
 ---
 
@@ -10,7 +10,7 @@ Given an undirected graph G = (V, E) with node weights w(v) > 0:
 - Find S ⊆ V such that **no two nodes in S share an edge** (independent set)
 - **Maximize** Σ w(v) for v ∈ S
 
-This is **NP-Hard** in general. For N=200,000 with a 5-minute budget, we use heuristics.
+This is **NP-Hard** in general. For graphs with hundreds of thousands of vertices and a time budget of minutes, exact search is out of reach, so heuristics are needed.
 
 ---
 
@@ -354,17 +354,3 @@ On hard dense instances (BHOSLIB):
 - Exact solvers time out even for 100-vertex instances
 - Best heuristics (ILS, SA): typically within 1–2% of optimal
 - CHILS strictly outperforms ReduMIS and METAMIS on largest benchmarks
-
----
-
-## 9. Our Implementation Strategy (solution.cpp)
-
-1. **Kernelization:** Degree-0, degree-1, degree-2 fold rules applied iteratively
-2. **Greedy:** GWMIN with w(v)/(deg(v)+1) scoring
-3. **Local Search:** ARW-style (1,2)-swaps with conflict_count[] and incremental updates
-4. **ILS:** Adaptive perturbation loop with restart logic
-5. **Timer:** Checked before each ILS iteration; terminates at 290 seconds (10s safety margin)
-6. **Output:** Sorted 1-indexed coder IDs, total weight on first line
-
-Time complexity per ILS iteration: O(m) amortized
-Space complexity: O(n + m)

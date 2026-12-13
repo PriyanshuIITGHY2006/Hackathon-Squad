@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Differential correctness harness for the MWIS engine.
 
-For each random instance it runs up to three solvers and cross-checks them:
+For each random instance it runs two solvers and cross-checks them:
 
-  bin/mwis_engine   the new engine (kernelization + exact/ILS)
+  bin/mwis_engine   the engine (kernelization + exact/ILS)
   bin/mwis_exact    an independent exact search, used as ground truth
-  bin/mwis_legacy   the original solution.cpp, compared when --with-legacy
 
 Every claimed solution is re-verified in Python against the original graph, so a
 solver cannot certify itself.  Two classes of failure are reported separately:
@@ -20,8 +19,7 @@ Counterexamples are written to tests/cases/ so they can be replayed.
 
 Usage:
     python3 tests/fuzz.py --trials 500
-    python3 tests/fuzz.py --trials 200 --with-legacy
-    python3 tests/fuzz.py --case tests/cases/legacy-suboptimal-0001.txt
+    python3 tests/fuzz.py --case tests/cases/engine-suboptimal-0000.txt
 """
 
 import argparse
@@ -41,7 +39,6 @@ from tools import graphs  # noqa: E402
 BIN = os.path.join(ROOT, "bin")
 ENGINE = os.path.join(BIN, "mwis_engine")
 EXACT = os.path.join(BIN, "mwis_exact")
-LEGACY = os.path.join(BIN, "mwis_legacy")
 CASES = os.path.join(HERE, "cases")
 
 # Instance shapes worth stressing: sparse, dense, structured, and the shapes
@@ -84,7 +81,7 @@ def parse_plain(out):
 
 
 def check_one(args):
-    kind, n, seed, density, with_legacy, legacy_budget = args
+    kind, n, seed, density = args
     g = graphs.generate(kind=kind, n=n, seed=seed, density=density)
     text = graphs.to_engine_text(g)
     result = {"kind": kind, "n": n, "seed": seed, "density": density,
@@ -119,31 +116,6 @@ def check_one(args):
     if rc != 0:
         result["issues"].append(("ENGINE_EXIT_%d" % rc, err.strip()[:200]))
 
-    # engine with the original's unsound rule variants, to size up their effect
-    rc, out, err = run_solver(ENGINE, text, args=("--legacy-rules", "--stall", "400"), timeout=60)
-    lw, lverts = parse_plain(out)
-    if lw is not None:
-        ok, w, conf = graphs.verify(g, lverts)
-        result["legacy_rules"] = w if ok else None
-        if ok and w < opt:
-            result["issues"].append(("LEGACY_RULES_SUBOPTIMAL", "got=%d opt=%d gap=%d" % (w, opt, opt - w)))
-
-    # the original binary itself
-    if with_legacy:
-        rc, out, err = run_solver(LEGACY, text, timeout=60, term_after=legacy_budget)
-        gw, gverts = parse_plain(out)
-        if gw is None:
-            result["issues"].append(("SOLUTION_CPP_FAILED", (err.strip() or "no output")[:200]))
-        else:
-            ok, w, conf = graphs.verify(g, gverts)
-            result["solution_cpp"] = w if ok else None
-            if not ok:
-                result["issues"].append(("SOLUTION_CPP_INVALID", "conflicts=%d" % conf))
-            elif w != gw:
-                result["issues"].append(("SOLUTION_CPP_WEIGHT_MISMATCH", "claimed=%d actual=%d" % (gw, w)))
-            elif w < opt:
-                result["issues"].append(("SOLUTION_CPP_SUBOPTIMAL", "got=%d opt=%d gap=%d" % (w, opt, opt - w)))
-
     return result, text
 
 
@@ -154,10 +126,6 @@ def main():
     ap.add_argument("--min-n", type=int, default=6)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 2)
-    ap.add_argument("--with-legacy", action="store_true",
-                    help="also run the original solution.cpp binary (slower: it is "
-                         "stopped with SIGTERM after --legacy-budget seconds)")
-    ap.add_argument("--legacy-budget", type=float, default=1.0)
     ap.add_argument("--case", help="replay a single saved instance file")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
@@ -166,9 +134,6 @@ def main():
         if not os.path.exists(path):
             print("missing %s — run: make -C engine" % path)
             return 2
-    if args.with_legacy and not os.path.exists(LEGACY):
-        print("missing %s — run: make -C engine" % LEGACY)
-        return 2
     os.makedirs(CASES, exist_ok=True)
 
     if args.case:
@@ -181,11 +146,6 @@ def main():
         ok, w, conf = graphs.verify(g, everts)
         print("n=%d m=%d  optimum=%s  engine=%s  valid=%s conflicts=%d"
               % (g["n"], len(g["edges"]), opt, w, ok, conf))
-        if args.with_legacy:
-            rc, out, _ = run_solver(LEGACY, text, timeout=120, term_after=args.legacy_budget)
-            gw, gverts = parse_plain(out)
-            ok2, w2, conf2 = graphs.verify(g, gverts)
-            print("solution.cpp = %s  valid=%s conflicts=%d" % (w2, ok2, conf2))
         return 0
 
     rng = random.Random(args.seed)
@@ -195,11 +155,11 @@ def main():
         n = rng.randint(args.min_n, args.max_n)
         seed = rng.randint(1, 10 ** 9)
         density = rng.choice([0.08, 0.12, 0.2, 0.3, 0.45])
-        jobs.append((kind, n, seed, density, args.with_legacy, args.legacy_budget))
+        jobs.append((kind, n, seed, density))
 
     tally = {}
     saved = 0
-    gaps = {"ENGINE_SUBOPTIMAL": [], "SOLUTION_CPP_SUBOPTIMAL": [], "LEGACY_RULES_SUBOPTIMAL": []}
+    gaps = {"ENGINE_SUBOPTIMAL": []}
     done = 0
 
     with ProcessPoolExecutor(max_workers=args.jobs) as pool:

@@ -24,7 +24,7 @@ There is no time limit unless you ask for one.
 Or by hand:
 
 ```bash
-make -C engine            # builds bin/mwis_engine, bin/mwis_exact, bin/mwis_legacy
+make -C engine            # builds bin/mwis_engine and bin/mwis_exact
 python3 server/server.py  # http://127.0.0.1:8000  (builds automatically if needed)
 ```
 
@@ -43,7 +43,6 @@ package for your distro if anything is missing.
 | `web/` | the workbench UI (vanilla JS, no dependencies) |
 | `tools/graphs.py` | instance generators shared by the server and the test harness |
 | `tests/fuzz.py` | differential correctness harness |
-| `solution.cpp` | the original hackathon submission, left untouched |
 
 ## The pipeline
 
@@ -94,76 +93,41 @@ just makes the kernel the whole graph.
 
 ## Correctness
 
-The harness runs three solvers on the same random instances and re-verifies
-every claimed solution in Python, so no solver can certify itself:
+The harness runs the engine and an independent exact search on the same random
+instances and re-verifies every claimed solution in Python, so no solver can
+certify itself:
 
 ```bash
-python3 tests/fuzz.py --trials 3000                 # engine vs independent exact search
-python3 tests/fuzz.py --trials 400 --with-legacy    # also runs solution.cpp
+python3 tests/fuzz.py --trials 3000
 ```
 
 Failures are separated into **INVALID** (the set is not independent, or its
 weight is misstated — always a bug) and **SUBOPTIMAL** (valid but lighter than
-the proven optimum).
+the proven optimum). Current numbers are in
+[`tests/RESULTS.md`](../tests/RESULTS.md).
 
-### Two unsound rules in `solution.cpp`
-
-Both were found by this harness and are reproducible with `--legacy-rules`.
-They do not produce invalid sets — the answers are always independent — but they
-discard optimal solutions.
-
-**1. The degree-2 triangle rule includes the wrong vertex.**
-`solution.cpp` includes the heaviest of `{v, a, b}`. Only `v` is known to have
-degree 2; if the heaviest is a neighbour `a`, that vertex may have edges outside
-the triangle that an optimal solution needs:
-
-```
-v–a, v–b, a–b   plus   a–x   with w(x) ≫ w(a)
-```
-
-Including `a` forfeits `x`. The sound form is the simplicial rule (R3): include
-`v` only when `w(v) ≥ max(w(a), w(b))`. Otherwise `v` is dominated by the heavier
-neighbour and R4 removes it — same reduction, no lost optimum.
-
-**2. The domination rule has the containment backwards.**
-`solution.cpp` removes `v` when `N[v] ⊆ N[u]` and `w(u) ≥ w(v)`. The sound
-direction is `N[u] ⊆ N[v]`: the *dominating* vertex must have the *smaller*
-closed neighbourhood, because the exchange argument replaces `v` with `u` and
-needs every neighbour of `u` to already be excluded. With the reverse
-containment, `u` can have extra neighbours that an optimal solution uses:
-
-```
-v–u, u–x     w(v) = w(u) = 10, w(x) = 100
-N[v] = {v,u} ⊆ N[u] = {u,v,x}, w(u) ≥ w(v)  ⇒  solution.cpp discards v
-optimum is {v, x} = 110, but after discarding v the best available is {x} = 100
-```
-
-There is also a cosmetic third issue: in the post-LP reduction loop the
-`dominated` flag is computed and never read (`solution.cpp:278`, g++ warns about
-it), so that loop cannot skip to the next vertex after a dominance removal.
-
-### Measured effect
-
-Over random instances across 13 graph families, re-verified independently:
-
-- the corrected engine: **no invalid solutions and no suboptimal solutions**
-- the unsound rule variants: valid but suboptimal on roughly **one instance in
-  five**
-- the `solution.cpp` binary itself: valid but suboptimal on roughly **one
-  instance in ten** (its local search recovers some of what the rules threw away)
-
-Exact numbers are in [`tests/RESULTS.md`](../tests/RESULTS.md), together with two
-minimal counterexamples small enough to check by hand:
-
-- `tests/counterexamples/triangle-rule-6v.txt` — 6 vertices; optimum 200,
-  `solution.cpp` returns 156
-- `tests/counterexamples/domination-direction-5v.txt` — 5 vertices; optimum 110,
-  `solution.cpp` returns 102
-
-Paste either into the workbench's **Paste / load…** box and press **Compare
-solvers** to watch the difference. Fresh counterexamples from a fuzz run land in
-`tests/cases/` and replay with
+Any instance that trips a check is saved to `tests/cases/` and replays with
 `python3 tests/fuzz.py --case tests/cases/<file>.txt`.
+
+### Why the rule conditions are strict
+
+Two of the rules are easy to state slightly wrong, and the wrong versions lose
+optimal solutions without ever producing an invalid set:
+
+- **Triangle / simplicial (R3).** Including the heaviest of a degree-2 triangle
+  `{v, a, b}` is unsound when the heaviest is a neighbour, because that
+  neighbour may have edges outside the triangle that the optimum needs. R3 only
+  includes `v` itself, and only when `w(v) ≥ max(w(a), w(b))`.
+- **Domination (R4).** The dominating vertex must have the *smaller* closed
+  neighbourhood: `N[u] ⊆ N[v]`. With the reverse containment, `u` can have an
+  extra heavy neighbour that the optimum uses:
+
+  ```
+  v–u, u–x     w(v) = w(u) = 10, w(x) = 100
+  N[v] ⊆ N[u] and w(u) ≥ w(v), but discarding v loses the optimum {v, x} = 110
+  ```
+
+The proofs are next to each rule in `engine/mwis_engine.cpp`.
 
 ## Engine CLI
 
@@ -180,11 +144,10 @@ bin/mwis_engine [options] < instance
   --exact-threshold N     certify components up to N vertices by branch & bound
   --exact-nodes N         branch & bound node budget per component
   --no-reduce             skip kernelization entirely (ablation)
-  --legacy-rules          use solution.cpp's unsound R3/R4 variants
   --disable R0,R4,...     switch individual rules off
 ```
 
-Instance format (the same one `solution.cpp` reads):
+Instance format:
 
 ```
 N M
@@ -192,7 +155,7 @@ w_1 w_2 ... w_N
 u v          ← M lines, 1-indexed, undirected
 ```
 
-Without `--trace` the output is the judge format: total weight on the first
+Without `--trace` the output is plain text: total weight on the first
 line, the sorted vertex list on the second.
 
 **Stopping is safe.** `SIGTERM` and `SIGINT` are handled cooperatively: the
@@ -210,7 +173,6 @@ an unlimited run is not a run you can lose.
 | `GET /api/events/<id>` | SSE stream of engine events (`?from=N` to resume) |
 | `POST /api/stop/<id>` | SIGTERM the run |
 | `POST /api/exact` | proven optimum via the independent solver (≤ 64 vertices) |
-| `POST /api/compare` | engine vs. legacy rules vs. `solution.cpp` vs. optimum |
 | `POST /api/verify` | re-check a solution against a graph |
 
 Options reaching the engine are whitelisted and range-clamped in

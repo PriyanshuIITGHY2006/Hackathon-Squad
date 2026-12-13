@@ -35,8 +35,6 @@ pip or npm, and no network access is required.
   contributes.
 - **Certify optimum.** An independent exact solver proves the answer optimal for
   graphs of up to 64 vertices.
-- **Compare solvers.** Run the corrected engine, the original hackathon
-  submission and the proven optimum on the same graph.
 - **Stop at any time.** Stopping is safe: the engine still unfolds, verifies and
   returns a complete, valid answer.
 
@@ -63,32 +61,23 @@ The full reference (rules with conditions, CLI flags, HTTP API) is in
 
 ## Correctness
 
-[`tests/fuzz.py`](tests/fuzz.py) runs the solvers on random instances. It
-re-checks every answer in Python against the original graph and compares it with
-an independent exact solver that shares no code with the engine.
+[`tests/fuzz.py`](tests/fuzz.py) runs the engine on random instances from 13
+graph families. It re-checks every answer in Python against the original graph
+and compares it with an independent exact solver that shares no code with the
+engine.
 
-| Run | Trials | Engine invalid | Engine suboptimal | Original submission suboptimal |
-|---|---|---|---|---|
-| `--trials 3000 --max-n 26` | 3000 | **0** | **0** | not run |
-| `--trials 400 --max-n 24 --with-legacy` | 400 | **0** | **0** | 43 |
+| Run | Trials | Invalid answers | Suboptimal answers |
+|---|---|---|---|
+| `--trials 3000` (6 to 26 vertices) | 3000 | **0** | **0** |
 
-While building this, the harness found **two unsound reduction rules** in the
-original hackathon submission (`solution.cpp`):
-
-- a degree-2 triangle rule that can include the wrong vertex;
-- a domination rule with its containment direction reversed.
-
-Both rules always produce valid independent sets, but they can throw away the
-optimum. Each has a counterexample small enough to check by hand, in
-[`tests/counterexamples/`](tests/counterexamples/). The engine uses corrected
-versions, and the full write-up is in [`tests/RESULTS.md`](tests/RESULTS.md).
+Every reduction rule has its correctness proof written next to its code. See
+[`tests/RESULTS.md`](tests/RESULTS.md) for details.
 
 To reproduce:
 
 ```bash
 make -C engine
 python3 tests/fuzz.py --trials 3000
-python3 tests/fuzz.py --trials 400 --with-legacy
 ```
 
 ## Command-line use
@@ -119,13 +108,15 @@ a time budget, or `--disable R4,R5` to switch rules off. See
 | `server/server.py` | standard-library HTTP server that builds and runs the engine and streams its trace |
 | `web/` | the workbench UI, in plain JavaScript with no dependencies |
 | `tools/graphs.py` | instance generators |
-| `tests/` | fuzz harness, results and counterexamples |
-| `solution.cpp` | the original hackathon submission, kept unchanged for comparison |
-| `docs/` | full workbench reference, research notes, and the [original submission write-up](docs/ORIGINAL_SUBMISSION.md) |
+| `tests/` | correctness harness and results |
+| `docs/` | full workbench reference and research notes |
 
 ## References
 
-The rules and methods follow Nemhauser and Trotter (1975), Akiba and Iwata
-(2016), Andrade et al. (2012), and Lamm et al. (2016, ReduMIS). Full citations
-are in [`docs/ORIGINAL_SUBMISSION.md`](docs/ORIGINAL_SUBMISSION.md#references),
-and a survey of the field is in [`docs/RESEARCH.md`](docs/RESEARCH.md).
+1. Nemhauser and Trotter (1975), "Vertex packings: structural properties and algorithms". LP relaxation and the half-integrality used by R7.
+2. Akiba and Iwata (2016), "Branch-and-reduce exponential/FPT algorithms in practice: A case study of vertex cover". Domination and folding rules.
+3. Andrade, Resende and Werneck (2012), "Fast local search for the maximum independent set problem". (1,2)-swaps and the local search framework.
+4. Lamm et al. (2016), "Finding near-optimal independent sets at scale" (ReduMIS). Kernelization combined with iterated local search.
+5. Dinic (1970), "Algorithm for solution of a problem of maximum flow in a network". The max-flow used for the LP step.
+
+A wider survey of the field is in [`docs/RESEARCH.md`](docs/RESEARCH.md).

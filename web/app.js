@@ -14,9 +14,8 @@
     genBtn: $("genBtn"), pasteBtn: $("pasteBtn"),
     engSeed: $("engSeed"), stall: $("stall"),
     exactThreshold: $("exactThreshold"), timeLimit: $("timeLimit"),
-    legacyRules: $("legacyRules"),
     runBtn: $("runBtn"), stopBtn: $("stopBtn"),
-    compareBtn: $("compareBtn"), exactBtn: $("exactBtn"),
+    exactBtn: $("exactBtn"),
     buildPill: $("buildPill"), runPill: $("runPill"), clockPill: $("clockPill"),
     cmdtext: $("cmdtext"), graphMeta: $("graphMeta"),
     traceList: $("traceList"), consoleOut: $("consoleOut"),
@@ -48,7 +47,6 @@
     R5: "degree-2 V-fold", R6: "weighted twins",
     "R7-in": "LP forces in", "R7-out": "LP forces out",
     "R1-include": "degree-1 include", "R1-fold": "degree-1 N-fold",
-    "R3-legacy": "triangle (unsound variant)", "R4-legacy": "domination (unsound variant)",
   };
 
   // ── helpers ────────────────────────────────────────────────────────────────
@@ -413,7 +411,6 @@
       stall: Number(el.stall.value) || 0,
       exact_threshold: Number(el.exactThreshold.value) || 0,
       time_limit: Number(el.timeLimit.value) || 0,
-      legacy_rules: el.legacyRules.checked,
       disable,
     };
   }
@@ -514,7 +511,7 @@
     app.best = 0;
     Chart.reset();
     resetPipeline();
-    el.correctness.innerHTML = '<p class="empty">Run the engine, then use <b>Compare solvers</b> or <b>Certify optimum</b>.</p>';
+    el.correctness.innerHTML = '<p class="empty">Run the engine, then use <b>Certify optimum</b> to check it against an independent exact search.</p>';
     el.components.innerHTML = '<p class="empty">Nothing yet.</p>';
     markDirty();
   }
@@ -533,55 +530,6 @@
       setPill(el.runPill, "generate failed", "err");
       traceRow("error", "error", 0, String(err.message || err));
       markDirty();
-    }
-  }
-
-  async function compareSolvers() {
-    if (!app.graph) return;
-    el.compareBtn.disabled = true;
-    const original = el.compareBtn.textContent;
-    el.compareBtn.textContent = "comparing…";
-    switchTab("correct");
-    try {
-      const r = await api("/api/compare", { graph: app.graph });
-      const rows = [
-        ["engine (corrected rules)", r.engine],
-        ["engine with solution.cpp's rule variants", r.legacy_rules],
-        ["solution.cpp binary", r.solution_cpp],
-      ];
-      const best = Math.max(...rows.map(([, v]) => (v && v.valid ? v.weight : -1)));
-      const table = document.createElement("table");
-      table.className = "cmp";
-      let html = "<thead><tr><th>solver</th><th>weight</th><th>size</th><th>valid</th><th></th></tr></thead><tbody>";
-      for (const [name, v] of rows) {
-        if (!v) continue;
-        const gap = r.optimum !== undefined ? r.optimum - v.weight : null;
-        html += '<tr data-best="' + (v.valid && v.weight === best) + '">' +
-          "<td>" + name + "</td>" +
-          '<td class="num">' + fmt(v.weight) + "</td>" +
-          '<td class="num">' + fmt(v.size) + "</td>" +
-          "<td>" + (v.valid ? "yes" : '<span class="flag">NO — ' + v.conflicts + " conflicts</span>") + "</td>" +
-          "<td>" + (gap === null ? "" : gap === 0 ? "optimal" :
-            '<span class="flag">' + gap + " below optimum</span>") + "</td></tr>";
-      }
-      html += "</tbody>";
-      table.innerHTML = html;
-      const head = document.createElement("div");
-      head.className = "verdict";
-      head.dataset.ok = String(r.optimum === undefined || (r.engine && r.engine.weight === r.optimum));
-      head.innerHTML = '<span class="icon">=</span><div><b>Solver comparison</b><br>' +
-        (r.optimum !== undefined
-          ? "proven optimum for this instance is <b>" + fmt(r.optimum) + "</b> (independent exact search)"
-          : "instance is larger than 64 vertices, so no exact certificate was computed") +
-        "</div>";
-      el.correctness.prepend(table);
-      el.correctness.prepend(head);
-    } catch (err) {
-      traceRow("error", "compare", 0, String(err.message || err));
-      markDirty();
-    } finally {
-      el.compareBtn.disabled = false;
-      el.compareBtn.textContent = original;
     }
   }
 
@@ -633,7 +581,6 @@
     el.genBtn.addEventListener("click", generate);
     el.runBtn.addEventListener("click", startRun);
     el.stopBtn.addEventListener("click", stopRun);
-    el.compareBtn.addEventListener("click", compareSolvers);
     el.exactBtn.addEventListener("click", certify);
     el.fitBtn.addEventListener("click", () => GraphView.fit());
     el.labelsBtn.addEventListener("click", () => {
