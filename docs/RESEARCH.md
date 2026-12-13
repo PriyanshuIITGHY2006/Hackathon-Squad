@@ -233,7 +233,7 @@ Best results on **205/207 benchmark instances** vs all competitors.
 | Graph Type | Algorithm | Complexity |
 |---|---|---|
 | Tree / Forest | DP: dp_in[v], dp_out[v] | O(n) |
-| Bipartite | König's theorem → min-cut | O(n√n + m) |
+| Bipartite | König's theorem → min-cut | O(n√n + m)|
 | Interval graph | Sort by right endpoint + DP | O(n log n) |
 | Chordal graph | Perfect elimination ordering + DP | O(n + m) |
 | Path | DP | O(n) |
