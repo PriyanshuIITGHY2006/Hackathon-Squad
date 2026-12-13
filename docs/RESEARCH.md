@@ -280,7 +280,7 @@ When removing vertex v from solution:
 ┌─────────────────────────────────────────────────────────────┐
 │ Phase 1: Preprocessing (0–10s)                              │
 │   1. Read input                                             │
-│   2. Decompose into connected components                     │
+│   2. Decompose into connected components                    │
 │   3. Apply kernelization rules (deg-0, deg-1, dominance)    │
 │   4. Handle trivial structures (trees, isolated vertices)   │
 └────────────────────┬────────────────────────────────────────┘
