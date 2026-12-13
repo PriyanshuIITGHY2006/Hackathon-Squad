@@ -677,7 +677,8 @@
     resetReplayState();
     GraphView.setGraph(g);
     GraphView.setStates(app.state);
-    el.graphMeta.textContent = fmt(g.n) + " vertices · " + fmt(g.edges.length) + " edges · " + g.kind;
+    el.graphMeta.textContent = fmt(g.n) + " vertices · " + fmt(g.edges.length) + " edges · " + g.kind +
+      (g.kind === "pasted" ? "" : " · seed " + el.seed.value);
     el.solveBtn.disabled = false;
     el.stepStage.textContent = "Ready";
     el.stepText.innerHTML = "Press <b>Solve</b>. The engine runs first, then the replay shows each decision it made, one step at a time.";
@@ -711,7 +712,10 @@
     renderPlan();
     syncThemeLabel();
 
-    el.genBtn.addEventListener("click", generate);
+    el.genBtn.addEventListener("click", () => {     // a fresh graph each press; the seed stays visible in Settings
+      el.seed.value = (Number(el.seed.value) || 0) + 1;
+      generate();
+    });
     el.solveBtn.addEventListener("click", solve);
     el.stopBtn.addEventListener("click", stop);
     el.certifyBtn.addEventListener("click", certify);
