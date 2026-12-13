@@ -19,7 +19,34 @@
 //  SIGINT stop the search cooperatively and still emit a complete, verified
 //  answer, so an operator can stop a run at any moment without losing it.
 // ─────────────────────────────────────────────────────────────────────────────
-#include <bits/stdc++.h>
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <bitset>
+#include <chrono>
+#include <climits>
+#include <cmath>
+#include <csignal>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <fstream>
+#include <functional>
+#include <iostream>
+#include <map>
+#include <numeric>
+#include <queue>
+#include <random>
+#include <set>
+#include <sstream>
+#include <string>
+#include <tuple>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
 #include <csignal>
 using namespace std;
 using ll = long long;
@@ -635,7 +662,7 @@ static vector<vector<int>> get_components(const vector<int>& kernel) {
             for (int u : adj[v]) if (!removed[u] && inK[u] && !vis[u]) { vis[u] = 1; q.push(u); }
         }
         sort(comp.begin(), comp.end());
-        comps.push_back(move(comp));
+        comps.push_back(std::move(comp));
     }
     return comps;
 }
@@ -1137,12 +1164,14 @@ int main(int argc, char** argv) {
     }
 
     istream* in = &cin;
+#ifndef __wasi__   // the browser build reads stdin only
     ifstream fin;
     if (!OPT.input.empty()) {
         fin.open(OPT.input);
         if (!fin) { fprintf(stderr, "cannot open %s\n", OPT.input.c_str()); return 2; }
         in = &fin;
     }
+#endif
 
     if (!((*in) >> N >> M)) { fprintf(stderr, "bad input: expected \"N M\"\n"); return 2; }
     if (N < 0 || M < 0) { fprintf(stderr, "bad input: negative sizes\n"); return 2; }

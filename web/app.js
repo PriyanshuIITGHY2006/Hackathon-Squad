@@ -70,16 +70,9 @@
     return { n, weights, edges, kind: "custom", seed: 1 };
   }
 
-  async function api(path, body) {
-    const res = await fetch(path, {
-      method: body ? "POST" : "GET",
-      headers: body ? { "Content-Type": "application/json" } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    const data = await res.json().catch(() => ({ error: "bad response" }));
-    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
-    return data;
-  }
+  // Talks to server/server.py when it is running, otherwise runs the
+  // WebAssembly build in the browser (see backend.js).
+  function api(path, body) { return Backend.api(path, body); }
 
   // ── rendering ──────────────────────────────────────────────────────────────
   function markDirty() {
@@ -317,7 +310,7 @@
         break;
 
       case "end":
-        finishRun(ev.returncode);
+        finishRun(ev.returncode, ev.stopped);
         break;
     }
   }
@@ -456,20 +449,19 @@
     el.runBtn.disabled = true;
     el.stopBtn.disabled = false;
 
-    const es = new EventSource("/api/events/" + started.run_id);
-    app.run.es = es;
-    es.onmessage = (msg) => {
+    let ended = false;
+    let unsubscribe = null;
+    unsubscribe = Backend.subscribe(started.run_id, (data) => {
       let ev;
-      try { ev = JSON.parse(msg.data); } catch (_) { return; }
-      pushConsole(msg.data);
+      try { ev = JSON.parse(data); } catch (_) { return; }
+      pushConsole(data);
       handle(ev);
       markDirty();
-      if (ev.e === "end") es.close();
-    };
-    es.onerror = () => {
+      if (ev.e === "end") { ended = true; if (unsubscribe) unsubscribe(); }
+    }, () => {
       if (!app.finished) { setPill(el.runPill, "stream lost", "err"); finishRun(null); }
-      es.close();
-    };
+    });
+    if (ended) unsubscribe();
 
     tick();
   }
@@ -480,11 +472,12 @@
     requestAnimationFrame(tick);
   }
 
-  function finishRun(rc) {
+  function finishRun(rc, stopped) {
     app.finished = true;
     el.runBtn.disabled = false;
     el.stopBtn.disabled = true;
-    if (rc === 0 || rc === null || rc === undefined) setPill(el.runPill, "finished", "ok");
+    if (stopped) setPill(el.runPill, "stopped", "idle");
+    else if (rc === 0 || rc === null || rc === undefined) setPill(el.runPill, "finished", "ok");
     else setPill(el.runPill, "exit " + rc, "err");
     markDirty();
   }
@@ -631,7 +624,14 @@
         el.kind.appendChild(opt);
       }
       el.kind.value = "random";
-      setPill(el.buildPill, health.ok ? "engine: built" : "engine: build failed", health.ok ? "ok" : "err");
+      const label = Backend.mode === "browser" ? "engine: WebAssembly" : "engine: built";
+      setPill(el.buildPill, health.ok ? label : "engine: build failed", health.ok ? "ok" : "err");
+      el.buildPill.title = health.build || "";
+      if (Backend.mode === "browser") {
+        const note = document.getElementById("runNote");
+        if (note) note.textContent = "Running in your browser as WebAssembly. Stop ends a run " +
+          "immediately without a final answer; set a time limit to get a verified answer early.";
+      }
       if (!health.ok) pushConsole(health.build || "");
     } catch (err) {
       setPill(el.buildPill, "backend unreachable", "err");

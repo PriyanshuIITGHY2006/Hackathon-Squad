@@ -1,7 +1,9 @@
 # MWIS Workbench
 
-A C++ solver for the **Maximum Weight Independent Set** problem, with a local
-web interface that shows each step of the solve as it happens.
+A C++ solver for the **Maximum Weight Independent Set** problem, with a web
+interface that shows each step of the solve as it happens.
+
+**Try it in your browser: <https://priyanshudebnath.me/Hackathon-Squad/>**
 
 ![MWIS Workbench solving an 80-vertex random graph](docs/images/workbench.png)
 
@@ -11,19 +13,24 @@ NP-hard. This engine first shrinks the graph with reduction rules that are
 proven safe. It then solves each remaining piece with the strongest method that
 fits: exact tree DP, branch and bound, or iterated local search.
 
-The page is not an animation. It runs the real compiled binary and displays the
-trace that process emits.
+The page is not an animation. It runs the real engine and displays the trace
+that the engine emits.
 
-## Quick start
+## Two ways to run it
+
+**In the browser (nothing to install).** Open the link above. The same C++
+engine and exact solver are compiled to WebAssembly and run inside your browser
+tab, in a background worker.
+
+**Locally, with the native engine.**
 
 ```bash
 ./start.sh
 ```
 
-Then open <http://127.0.0.1:8000> and press **Solve**.
-
-You need a C++17 compiler, `make` and Python 3. There is nothing to install with
-pip or npm, and no network access is required.
+Then open <http://127.0.0.1:8000> and press **Solve**. You need a C++17
+compiler, `make` and Python 3. The native build is faster on large graphs, and
+pressing Stop there still returns a complete, verified answer.
 
 ## What you can do in the workbench
 
@@ -35,8 +42,9 @@ pip or npm, and no network access is required.
   contributes.
 - **Certify optimum.** An independent exact solver proves the answer optimal for
   graphs of up to 64 vertices.
-- **Stop at any time.** Stopping is safe: the engine still unfolds, verifies and
-  returns a complete, valid answer.
+- **Stop at any time.** With the local server, stopping still returns a
+  complete, verified answer. In the browser build, set a time limit to get a
+  verified answer early, because Stop ends the run immediately.
 
 ## How the solver works
 
@@ -106,7 +114,9 @@ a time budget, or `--disable R4,R5` to switch rules off. See
 | `engine/mwis_engine.cpp` | the solver: reductions, LP, branch and bound, tree DP, ILS, verification, tracing |
 | `engine/mwis_exact.cpp` | independent exact solver used to certify answers |
 | `server/server.py` | standard-library HTTP server that builds and runs the engine and streams its trace |
-| `web/` | the workbench UI, in plain JavaScript with no dependencies |
+| `web/` | the workbench UI, in plain JavaScript with no dependencies, plus the WebAssembly runtime (`backend.js`, `wasi.js`, `engine-worker.js`) |
+| `scripts/build-site.sh` | builds the browser-only site into `_site/` |
+| `.github/workflows/pages.yml` | runs the correctness tests, then builds and deploys the site to GitHub Pages on every push to `main` |
 | `tools/graphs.py` | instance generators |
 | `tests/` | correctness harness and results |
 | `docs/` | full workbench reference and research notes |

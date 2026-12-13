@@ -14,7 +14,34 @@
 //  Input:  same format as mwis_engine (N M / weights / edges).
 //  Output: total weight, then the sorted vertex list.
 // ─────────────────────────────────────────────────────────────────────────────
-#include <bits/stdc++.h>
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <bitset>
+#include <chrono>
+#include <climits>
+#include <cmath>
+#include <csignal>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <fstream>
+#include <functional>
+#include <iostream>
+#include <map>
+#include <numeric>
+#include <queue>
+#include <random>
+#include <set>
+#include <sstream>
+#include <string>
+#include <tuple>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
 using namespace std;
 using ll = long long;
 
@@ -45,6 +72,7 @@ int main(int argc, char** argv) {
     cin.tie(nullptr);
 
     istream* in = &cin;
+#ifndef __wasi__   // the browser build reads stdin only
     ifstream fin;
     for (int i = 1; i < argc; i++) {
         string a = argv[i];
@@ -54,6 +82,7 @@ int main(int argc, char** argv) {
             in = &fin;
         }
     }
+#endif
 
     if (!((*in) >> N >> M)) { fprintf(stderr, "bad input\n"); return 2; }
     if (N > 64) { fprintf(stderr, "mwis_exact supports at most 64 vertices (got %d)\n", N); return 3; }
