@@ -152,7 +152,7 @@ Over random instances across 13 graph families, re-verified independently:
 - the `solution.cpp` binary itself: valid but suboptimal on roughly **one
   instance in ten** (its local search recovers some of what the rules threw away)
 
-Exact numbers are in [`tests/RESULTS.md`](tests/RESULTS.md), together with two
+Exact numbers are in [`tests/RESULTS.md`](../tests/RESULTS.md), together with two
 minimal counterexamples small enough to check by hand:
 
 - `tests/counterexamples/triangle-rule-6v.txt` — 6 vertices; optimum 200,
